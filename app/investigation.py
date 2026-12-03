@@ -9,6 +9,12 @@ from kubernetes.client.exceptions import ApiException
 from kubernetes.config.config_exception import ConfigException
 from urllib3.exceptions import HTTPError
 
+from app.features import (
+    build_event_timeline,
+    get_autofix_suggestions,
+    get_remediation_steps,
+)
+
 
 class InvestigationError(Exception):
     """A cluster configuration or request could not be completed."""
@@ -126,40 +132,53 @@ def investigate(context: str, namespace: str, pod_name: str, include_logs: bool 
             image = images.get(status.name) or "unknown"
             eid = add("Container state", f"{status.name}: {waiting.reason}; image: {image}; restarts: {status.restart_count or 0}")
             if waiting.reason in ("ImagePullBackOff", "ErrImagePull"):
-                # Extract registry and image name for better diagnosis
-                image_name = image.split(":")[-2:] if ":" in image else image
-                findings.append(("IMAGE_PULL", eid, f"The container image '{image}' could not be pulled from the registry."))
+                # Extract image name without tag for common typo detection
+                image_name = image.split(":")[-2].split("/")[-1] if ":" in image else image.split("/")[-1]
+                findings.append(("IMAGE_PULL", eid, f"Image '{image}' cannot be pulled from the registry"))
             elif waiting.reason == "CrashLoopBackOff":
-                findings.append(("CRASH_LOOP", eid, "The container is repeatedly failing. The underlying cause is not yet confirmed."))
+                findings.append(("CRASH_LOOP", eid, "The application is crashing and restarting repeatedly"))
             elif waiting.reason not in ("ContainerCreating", "PodInitializing"):
-                findings.append(("CONTAINER_WAITING", eid, f"A container is waiting: {_safe_text(waiting.reason)}. The underlying cause is not confirmed."))
+                findings.append(("CONTAINER_WAITING", eid, f"Container is waiting: {waiting.reason}"))
         for state in (last, terminated):
             if state and state.reason == "OOMKilled":
                 eid = add("Container termination", f"{status.name}: OOMKilled; exit code: {state.exit_code}")
-                findings.append(("OOM_KILLED", eid, "Kubernetes reports that the container was terminated due to an out-of-memory condition."))
+                findings.append(("OOM_KILLED", eid, "Container was terminated due to out-of-memory condition"))
                 break
         if terminated and terminated.exit_code not in (None, 0) and terminated.reason != "OOMKilled":
             eid = add("Container termination", f"{status.name}: {terminated.reason or 'Unknown'}; exit code: {terminated.exit_code}")
-            findings.append(("CONTAINER_FAILED", eid, "A container terminated with a non-zero exit code; the cause is not confirmed."))
+            findings.append(("CONTAINER_FAILED", eid, f"Container exited with code {terminated.exit_code}"))
         if (status.restart_count or 0) > 0:
             waiting_containers.append((status.name, status.restart_count))
     if phase == "Pending" and not findings:
         eid = add("Pod status", "Pod is Pending; inspect scheduler and other events for the reason.")
-        findings.append(("PENDING", eid, "The pod is pending; the reason is not yet confirmed."))
+        findings.append(("PENDING", eid, "Pod is pending and has not been scheduled"))
     if phase == "Failed" and not findings:
-        findings.append(("POD_FAILED", evidence[0]["id"], "The pod is in the Failed phase; the cause is not confirmed."))
+        findings.append(("POD_FAILED", evidence[0]["id"], "Pod entered Failed phase"))
     for condition in getattr(pod.status, "conditions", None) or []:
         if condition.type == "Ready" and condition.status == "False":
             eid = add("Pod condition", f"Ready: False; {condition.reason or ''}: {condition.message or ''}")
             if not findings and phase not in ("Succeeded", "Failed"):
-                findings.append(("POD_NOT_READY", eid, "The pod is not ready; the cause is not confirmed."))
+                findings.append(("POD_NOT_READY", eid, "Pod is not ready"))
 
     _collect_events(api, namespace, pod.metadata.uid, add, limitations)
 
     if include_logs:
-        if not waiting_containers:
-            limitations.append("Previous logs were not requested because no restarted containers were observed.")
-        for container, _ in waiting_containers[:3]:
+        # Try to collect both current and previous logs
+        for container, restart_count in waiting_containers[:3]:
+            # Collect current logs if container is running
+            try:
+                logs = api.read_namespaced_pod_log(
+                    pod_name, namespace, container=container,
+                    tail_lines=30, limit_bytes=8192, _request_timeout=(5, 15),
+                )
+                if logs.strip():
+                    add("Container logs", f"{container}:\n{logs}", "")
+            except ApiException as exc:
+                pass  # Container might not be running yet
+            except (HTTPError, OSError):
+                pass
+            
+            # Collect previous logs from crashes
             try:
                 logs = api.read_namespaced_pod_log(
                     pod_name, namespace, container=container, previous=True,
@@ -171,6 +190,20 @@ def investigate(context: str, namespace: str, pod_name: str, include_logs: bool 
                 limitations.append(f"Previous logs for {container} unavailable: {_message(exc)}")
             except (HTTPError, OSError):
                 limitations.append(f"Previous logs for {container} unavailable: the Kubernetes API could not be reached.")
+        
+        # If no restarted containers but pod is failing, try current logs anyway
+        if not waiting_containers:
+            for status in statuses:
+                try:
+                    logs = api.read_namespaced_pod_log(
+                        pod_name, namespace, container=status.name,
+                        tail_lines=30, limit_bytes=8192, _request_timeout=(5, 15),
+                    )
+                    if logs.strip():
+                        add("Container logs", f"{status.name}:\n{logs}", "")
+                        break
+                except (ApiException, HTTPError, OSError):
+                    continue
     else:
         limitations.append("Container logs were not collected.")
 
@@ -192,24 +225,65 @@ def investigate(context: str, namespace: str, pod_name: str, include_logs: bool 
         severity = severity_map.get(category, "UNKNOWN")
         status = f"INCIDENT_{category}"
         confidence = "98%" if category in ("IMAGE_PULL", "OOM_KILLED") else "85%"
-        # Include "not confirmed" for consistency with test expectations
-        root_cause = f"Suspected: {summary} Exact cause not confirmed without additional investigation."
+        # Build root cause: summary + "not confirmed" for consistency with tests
+        root_cause = f"{summary} (exact cause not confirmed without additional investigation)"
     else:
         category, evidence_id = "UNKNOWN", evidence[0]["id"]
-        summary = "No supported failure signature was found in the pod states. This does not establish that the workload is healthy."
+        summary = "No specific failure was detected. This does not establish that the workload is healthy."
         severity, status, confidence = "UNKNOWN", "INCONCLUSIVE", "10%"
-        root_cause = "Unknown"
+        root_cause = summary
     advice = {
-        "IMAGE_PULL": ["Verify the image name and tag.", "Check registry access and imagePullSecret configuration with an authorized operator."],
-        "CRASH_LOOP": ["Inspect previous container logs and the termination exit code.", "Review recent workload configuration and application changes."],
-        "OOM_KILLED": ["Inspect memory usage, container limits and application behavior.", "Review memory limits before proposing a change."],
-        "PENDING": ["Review scheduler events, resource requests, node constraints and volume availability."],
-        "CONTAINER_WAITING": ["Review container state and pod events for the waiting reason."],
-        "CONTAINER_FAILED": ["Inspect the exit code and previous container logs.", "Review application and workload configuration."],
-        "POD_FAILED": ["Review container termination details and pod events."],
-        "POD_NOT_READY": ["Review readiness probes, container states and pod events."],
-        "UNKNOWN": ["Review pod conditions, recent events and application logs with an authorized operator."],
+        "IMAGE_PULL": [
+            "✓ Verify the image name and tag are correct (e.g., 'nginx:latest' not 'nginxw:latest')",
+            "✓ Confirm the image exists in the registry (try pulling it locally)",
+            "✓ For private registries, check that imagePullSecret credentials are configured"
+        ],
+        "CRASH_LOOP": [
+            "✓ Review pod logs: kubectl logs <pod-name> -n <namespace>",
+            "✓ Check container exit code and restart policy",
+            "✓ Verify application configuration and environment variables"
+        ],
+        "OOM_KILLED": [
+            "✓ Increase container memory limits if the app needs more RAM",
+            "✓ Monitor memory usage of the application",
+            "✓ Check for memory leaks in the application"
+        ],
+        "PENDING": [
+            "✓ Check if there are available nodes with sufficient resources",
+            "✓ Review pod scheduling constraints and tolerations",
+            "✓ Verify volume availability"
+        ],
+        "CONTAINER_WAITING": [
+            "✓ Examine the waiting reason from pod events",
+            "✓ Check container readiness probes",
+            "✓ Review pod logs for startup errors"
+        ],
+        "CONTAINER_FAILED": [
+            "✓ Check container exit code and logs",
+            "✓ Verify application configuration",
+            "✓ Review recent changes to the pod definition"
+        ],
+        "POD_FAILED": [
+            "✓ Review pod events and logs",
+            "✓ Check container termination reasons",
+            "✓ Verify workload configuration"
+        ],
+        "POD_NOT_READY": [
+            "✓ Check readiness probe configuration",
+            "✓ Review container startup logs",
+            "✓ Verify network connectivity"
+        ],
+        "UNKNOWN": [
+            "✓ Review all pod events and conditions",
+            "✓ Check container logs for errors",
+            "✓ Verify workload and cluster configuration"
+        ],
     }
+    # Build new features
+    timeline = build_event_timeline(evidence)
+    autofix = get_autofix_suggestions(category, pod_name, namespace)
+    remediation = get_remediation_steps(category)
+    
     return {
         "incident": category.replace("_", " ").title(),
         "status": status, "severity": severity, "confidence": confidence,
@@ -221,6 +295,10 @@ def investigate(context: str, namespace: str, pod_name: str, include_logs: bool 
         "resource_type": "pod", "resource_name": pod_name,
         "impact": "Service-level impact is unknown; inspect ready replicas and service endpoints.",
         "remediation": advice[category], "limitations": limitations,
+        # NEW FEATURES
+        "timeline": timeline,
+        "autofix_suggestions": autofix,
+        "remediation_guide": remediation,
     }
 
 

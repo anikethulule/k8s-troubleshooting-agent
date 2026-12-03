@@ -84,6 +84,17 @@ select { flex: 1; min-width: 0; padding: 10px; border: 1px solid #cfd9e7; border
 .meta { color: #5e708a; }
 .ai { border-top: 1px solid #dce5f1; margin-top: 16px; padding-top: 12px; }
 .pod-button { display: block; margin: 7px 0; padding: 8px 10px; border: 1px solid #cbd9ee; border-radius: 7px; color: #274c91; background: #edf4ff; text-align: left; overflow-wrap: anywhere; }
+
+/* Professional report styling */
+.report-header { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 2px solid #325db7; }
+.report-header h3 { margin: 0 0 12px; color: #17243b; font-size: 16px; font-weight: 700; }
+.status-bar { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; font-weight: 600; }
+.incident-title, .incident-status, .incident-severity, .incident-confidence { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; background: #f0f4f9; border-radius: 6px; }
+.incident-title { color: #d9534f; background: #fef5f5; }
+.incident-status { color: #325db7; }
+.incident-severity { color: #d9534f; }
+.incident-confidence { color: #5cb85c; }
+
 @media(max-width:900px) {
   .topbar { padding: 0 22px; }
   .workspace { padding: 27px 22px 35px; }
@@ -102,4 +113,5 @@ select { flex: 1; min-width: 0; padding: 10px; border: 1px solid #cfd9e7; border
   .suggestions { grid-template-columns: 1fr; }
   .suggestions button { min-height: 0; }
   .composer-wrap { padding: 8px 16px 16px; }
+  .status-bar { gap: 8px; font-size: 11px; }
 }

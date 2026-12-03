@@ -90,6 +90,7 @@ def test_chat_lists_pods_only_in_requested_namespace(monkeypatch):
 def test_chat_separates_general_guidance_from_live_access(monkeypatch):
     monkeypatch.setattr(server, "answer_question", lambda question: "This is general guidance.")
     monkeypatch.setattr(server, "investigate", lambda *args: pytest.fail("must not access cluster"))
+    monkeypatch.setattr(server, "interpret_target", lambda question: None)
     headers = {"origin": "http://localhost:8000"}
     response = client.post("/api/chat", headers=headers, json={"question": "What causes ImagePullBackOff?"})
     assert response.json() == {"type": "answer", "text": "This is general guidance."}

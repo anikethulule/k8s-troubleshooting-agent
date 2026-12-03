@@ -96,7 +96,12 @@ def status():
 @app.post("/api/investigate")
 def run_investigation(body: InvestigationRequest):
     try:
-        report = investigate(body.context, body.namespace, body.pod, body.include_logs)
+        # Auto-enable logs for crash/failure diagnostics
+        include_logs = body.include_logs or any(
+            keyword in body.question.lower() 
+            for keyword in ["crash", "fail", "error", "exit", "logs", "why", "what is wrong"]
+        )
+        report = investigate(body.context, body.namespace, body.pod, include_logs)
     except InvestigationError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return add_explanation(body.question, report)
@@ -169,3 +174,82 @@ def chat(body: ChatRequest):
     if answer is None:
         return {"type": "message", "text": "General Kubernetes answers require a configured LLM provider. For live pod diagnostics, try: investigate pod my-pod in namespace default. See the README to configure OpenAI, Gemini or Ollama."}
     return {"type": "answer", "text": answer}
+
+
+# ============================================================================
+# NEW FEATURE ENDPOINTS
+# ============================================================================
+
+class TimelineRequest(BaseModel):
+    context: Annotated[str, Field(min_length=1, max_length=253)]
+    namespace: Annotated[str, Field(min_length=1, max_length=63, pattern=r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")]
+    pod: Annotated[str, Field(min_length=1, max_length=253, pattern=r"^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$")]
+
+
+class FixRequest(BaseModel):
+    incident_category: Annotated[str, Field(min_length=1, max_length=50)]
+    pod_name: Annotated[str, Field(min_length=1, max_length=253)]
+    namespace: Annotated[str, Field(min_length=1, max_length=63)]
+    deployment_name: Annotated[str, Field(max_length=253)] = ""
+
+
+class RemediationRequest(BaseModel):
+    incident_category: Annotated[str, Field(min_length=1, max_length=50)]
+
+
+@app.post("/api/features/timeline")
+def get_timeline(body: TimelineRequest):
+    """Get event timeline and history for a pod."""
+    try:
+        report = investigate(body.context, body.namespace, body.pod, include_logs=False)
+        return {
+            "pod": body.pod,
+            "namespace": body.namespace,
+            "timeline": report.get("timeline", {}),
+            "summary": report.get("timeline", {}).get("summary", {})
+        }
+    except InvestigationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/features/autofix")
+def get_fixes(body: FixRequest):
+    """Get auto-fix suggestions for an incident."""
+    from app.features import get_autofix_suggestions
+    
+    try:
+        suggestions = get_autofix_suggestions(
+            body.incident_category,
+            body.pod_name,
+            body.namespace,
+            body.deployment_name
+        )
+        return {
+            "pod": body.pod_name,
+            "namespace": body.namespace,
+            "incident": body.incident_category,
+            "suggestions": suggestions.get("suggestions", []),
+            "note": suggestions.get("note", "")
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/features/remediation")
+def get_remediation(body: RemediationRequest):
+    """Get detailed remediation guide for an incident type."""
+    from app.features import get_remediation_steps
+    
+    try:
+        guide = get_remediation_steps(body.incident_category)
+        return {
+            "incident": body.incident_category,
+            "description": guide.get("description", ""),
+            "common_causes": guide.get("common_causes", []),
+            "troubleshooting_steps": guide.get("troubleshooting_steps", []),
+            "best_practices": guide.get("best_practices", []),
+            "documentation_links": guide.get("documentation_links", [])
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+

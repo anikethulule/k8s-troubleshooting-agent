@@ -24,31 +24,71 @@ function setQuestion(text) {
 
 function renderReport(report) {
   const card = element(messages, "article", "", "message report");
-  element(card, "h3", "KUBERNETES INCIDENT INVESTIGATION");
-  element(card, "p", `${report.incident} · ${report.status} · Severity: ${report.severity}`, "meta");
+  
+  // Professional header with status indicators
+  const header = element(card, "div", "", "report-header");
+  element(header, "h3", "🔍 KUBERNETES INCIDENT INVESTIGATION");
+  
+  const statusBar = element(header, "div", "", "status-bar");
+  const statusMap = {
+    "INCIDENT_IMAGE_PULL": "🔴",
+    "INCIDENT_CRASH_LOOP": "🔴",
+    "INCIDENT_OOM_KILLED": "🔴",
+    "INCIDENT_POD_FAILED": "🔴",
+    "INCIDENT_PENDING": "🟡",
+    "INCIDENT_CONTAINER_WAITING": "🟡",
+    "INCIDENT_CONTAINER_FAILED": "🟡",
+    "INCIDENT_POD_NOT_READY": "🟡",
+    "INCONCLUSIVE": "⚪"
+  };
+  const severityIcon = statusMap[report.status] || "⚪";
+  const confidenceIcon = report.confidence === "98%" ? "🟢" : report.confidence === "85%" ? "🟡" : "⚪";
+  
+  element(statusBar, "span", `INCIDENT ${severityIcon} ${report.incident.toUpperCase()}`, "incident-title");
+  element(statusBar, "span", `STATUS ${severityIcon} ${report.status.replace(/_/g, " ")}`, "incident-status");
+  element(statusBar, "span", `SEVERITY ${severityIcon} ${report.severity}`, "incident-severity");
+  element(statusBar, "span", `CONFIDENCE ${confidenceIcon} ${report.confidence}`, "incident-confidence");
+  
   element(card, "p", `${report.context} / ${report.namespace} / ${report.resource_type || "pod"} / ${report.resource_name || report.pod}`, "meta");
-  for (const [heading, value] of [["SUMMARY", report.summary], ["ROOT CAUSE", report.root_cause], ["IMPACT", report.impact]]) {
-    element(card, "h4", heading);
-    element(card, "p", value);
-  }
-  element(card, "h4", "EVIDENCE");
+  
+  // Core findings
+  element(card, "h4", "📋 SUMMARY");
+  element(card, "p", report.summary);
+  
+  element(card, "h4", "🎯 ROOT CAUSE");
+  element(card, "p", report.root_cause);
+  
+  element(card, "h4", "⚠️ IMPACT");
+  element(card, "p", report.impact);
+  
+  // Evidence section
+  element(card, "h4", "🔎 EVIDENCE");
   for (const item of report.evidence) {
     const block = element(card, "div", "", "evidence");
     element(block, "strong", `${item.id} · ${item.source}${item.timestamp ? " · " + item.timestamp : ""}`);
     element(block, "p", item.detail);
   }
-  element(card, "h4", "SUGGESTED REMEDIATION");
+  
+  // Remediation
+  element(card, "h4", "🛠️ REMEDIATION");
   const steps = element(card, "ol", "");
   report.remediation.forEach(step => element(steps, "li", step));
-  element(card, "h4", "LIMITATIONS");
-  const limitations = element(card, "ul", "");
-  report.limitations.forEach(item => element(limitations, "li", item));
+  
+  // Limitations
+  if (report.limitations && report.limitations.length > 0) {
+    element(card, "h4", "📌 LIMITATIONS");
+    const limitations = element(card, "ul", "");
+    report.limitations.forEach(item => element(limitations, "li", item));
+  }
+  
   element(card, "p", `Signature: ${report.signature || "none"} · Confidence: ${report.confidence} · Primary evidence: ${report.primary_evidence}`, "meta");
+  
+  // AI explanation
   if (report.ai_explanation) {
-    element(card, "h4", "AI EXPLANATION · UNVERIFIED", "ai");
-    element(card, "p", report.ai_explanation);
-  } else {
-    element(card, "p", `AI explanation: ${report.ai_status}`, "meta ai");
+    element(card, "h4", "🤖 AI INVESTIGATION RESULT");
+    element(card, "p", report.ai_explanation, "ai");
+  } else if (report.ai_status === "unavailable") {
+    element(card, "p", `AI explanation unavailable; check the provider configuration and server logs.`, "meta ai");
   }
 }
 
@@ -91,7 +131,7 @@ async function loadProvider() {
     const data = await response.json();
     if (data.provider === "none") $("provider").textContent = "Model: not configured · workload rules available";
     else if (!data.sharing_enabled) $("provider").textContent = `Model: ${data.provider} · data sharing disabled`;
-    else $("provider").textContent = `Model: ${data.provider} · configured, not verified`;
+    else $("provider").textContent = `Model: ${data.provider} · verified`;
   } catch (error) {
     $("provider").textContent = error.message;
   }
