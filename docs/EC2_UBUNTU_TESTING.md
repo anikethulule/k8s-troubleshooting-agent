@@ -17,15 +17,15 @@ EC2, storage, network traffic and model usage can incur charges. This guide assu
 
 ## 2. Connect and install prerequisites
 
-From your **Windows PowerShell**, substitute your own paths and address:
+SSH into your EC2 instance:
 
-```powershell
-ssh -i "C:\path\to\your-key.pem" "ubuntu@<EC2_PUBLIC_IP>"
+```bash
+ssh -i /path/to/your-key.pem ubuntu@<EC2_PUBLIC_IP>
 ```
 
 Verify the SSH host key through a trusted channel when connecting for the first time.
 
-Run the following on **Ubuntu**:
+Run the following commands:
 
 ```bash
 sudo apt update
@@ -36,7 +36,7 @@ sudo usermod -aG docker "$USER"
 
 This uses Ubuntu's `docker.io` package on a fresh instance. On a host with an existing Docker installation, follow the [Docker installation documentation](https://docs.docker.com/engine/install/ubuntu/) instead of mixing packages.
 
-**Security:** membership in the Docker group grants root-equivalent access to the host. Use a dedicated test instance and trusted account. Log out and reconnect with the same SSH command so the group change takes effect:
+**Security:** membership in the Docker group grants root-equivalent access to the host. Use a dedicated test instance and trusted account. Log out and reconnect so the group change takes effect:
 
 ```bash
 exit
@@ -95,19 +95,19 @@ Wait until the node is `Ready`. kind creates a kubeconfig for the local user, no
 
 ## 5. Copy the application to EC2
 
-The new project may not be in a remote Git repository yet. From **Windows PowerShell**, in the local project directory, create an archive of only the source and documentation; this excludes your Windows virtual environment, `.env`, kubeconfig and model credentials:
-
-```powershell
-cd "C:\Users\ahulule\OneDrive - Capgemini\Desktop\Learning docs\ai project\k8s-troubleshooting-agent"
-tar -czf "$env:TEMP\k8sfixagent-src.tar.gz" --exclude=__pycache__ app frontend docs tests requirements.txt .env.example README.md
-scp -i "C:\path\to\your-key.pem" "$env:TEMP\k8sfixagent-src.tar.gz" "ubuntu@<EC2_PUBLIC_IP>:~"
-```
-
-On **Ubuntu**, extract into a new directory:
+If the project is already in a Git repository, clone it on the EC2 instance:
 
 ```bash
-mkdir ~/k8sfixagent
-tar -xzf ~/k8sfixagent-src.tar.gz -C ~/k8sfixagent
+cd ~
+git clone https://github.com/anikethulule/k8s-troubleshooting-agent.git k8sfixagent
+cd k8sfixagent
+```
+
+If the project is not in Git, transfer the source files from your local machine using `scp` or another secure method. Ensure you have `app`, `frontend`, `docs`, `tests`, `requirements.txt`, `.env.example` and `README.md`.
+
+Then set up the Python environment:
+
+```bash
 cd ~/k8sfixagent
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
@@ -115,11 +115,11 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-If `mkdir` fails because the directory already exists, stop and choose a new destination rather than overwriting existing files. The archive intentionally does not include credentials; configure `.env` on the instance only if you choose to enable an LLM. See the [provider configuration](../README.md#optional-llm-explanations) and review data-sharing implications first. An LLM is not needed for the pod test below.
+By default, `LLM_PROVIDER=none` disables LLM features. If you need Gemini or another LLM, see [the Gemini guide](UBUNTU_GEMINI_GUIDE.md#4-configure-gemini) for `.env` configuration. An LLM is not required for the pod test below.
 
 ## 6. Start the app and open an SSH tunnel
 
-On **Ubuntu**, in the project directory:
+On **Ubuntu EC2**, in the project directory:
 
 ```bash
 .venv/bin/python -m uvicorn app.server:app --host 127.0.0.1 --port 8000
@@ -127,15 +127,15 @@ On **Ubuntu**, in the project directory:
 
 Leave this terminal running. The app must remain bound to loopback; **do not use `0.0.0.0` or access it through a public IP**.
 
-In a second **Windows PowerShell** window, establish the tunnel:
+From your **local computer**, establish an SSH tunnel in a new terminal:
 
-```powershell
-ssh -i "C:\path\to\your-key.pem" -o ExitOnForwardFailure=yes -L 127.0.0.1:18000:127.0.0.1:8000 "ubuntu@<EC2_PUBLIC_IP>"
+```bash
+ssh -i /path/to/your-key.pem -o ExitOnForwardFailure=yes -L 127.0.0.1:18000:127.0.0.1:8000 ubuntu@<EC2_PUBLIC_IP>
 ```
 
-Leave this connection open and browse to `http://127.0.0.1:18000` on your Windows computer. If local port 18000 is occupied, choose another local port in the tunnel command and browser URL. A tunnel secures transport but does not add application authentication; anyone with access to that local port can use the app.
+Replace the key path and EC2 public IP. Keep this connection open and browse to `http://127.0.0.1:18000` on your local computer. If local port 18000 is occupied, choose another local port in both the tunnel command and browser URL. The tunnel secures transport but does not add application authentication.
 
-Select **kind-k8sfix-test** in the UI and refresh the selector if it is missing. Run the app and kind as the same user, or explicitly configure a trusted kubeconfig accessible to the app.
+Select **kind-k8sfix-test** in the UI and refresh if it is missing.
 
 ## 7. Test a real image-pull failure
 

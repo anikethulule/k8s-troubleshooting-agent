@@ -251,4 +251,18 @@ These commands delete the named resources. Do not run them against a cluster you
 
 ## Current scope
 
-Live operations currently support **listing pods in a named namespace** and **investigating a named pod**. The app recognizes specific prompt forms, not every possible question. It does not yet investigate deployments, services, nodes or an entire cluster. General Gemini answers do not inspect your cluster. Findings and confidence are not guaranteed; verify evidence and recommendations before making changes.
+Live operations currently support **listing pods in a named namespace** and **investigating named pods, deployments, and services**. The app recognizes specific prompt forms, not every possible question. It does not yet investigate nodes or an entire cluster.
+
+**Supported investigations:**
+- ✅ Pods: status, events, logs, restart patterns
+- ✅ Deployments: replica status, pod matching
+- ✅ Services: endpoints, connectivity checks
+- ✅ Problem detection: ImagePull, CrashLoop, OOM, Pending, Not Ready, etc.
+
+**Not supported:**
+- ❌ Node investigations
+- ❌ Cluster-wide diagnostics
+- ❌ Networking and DNS testing
+- ❌ Every Kubernetes issue (some require domain expertise)
+
+General Gemini answers do not inspect your cluster. Findings and confidence are not guaranteed; verify evidence and recommendations before making changes.
