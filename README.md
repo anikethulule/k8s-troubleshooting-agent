@@ -312,24 +312,25 @@ Bot Response (if LLM enabled):
 
 Live investigation supports **named pods, deployments and services**, and listing pods in a named namespace. Include the resource kind and name, namespace and selected context. It does not investigate nodes or cluster-wide issues, test networking or DNS, or diagnose every Kubernetes issue. An inconclusive result does not mean the workload is healthy.
 
-## Local setup: Windows PowerShell
+## Local Setup: Ubuntu/Linux
 
 Prerequisites: Python 3.11+, a running Minikube or kind cluster, `kubectl`, and a trusted kubeconfig. Run these commands in this project folder:
 
-```powershell
+```bash
 python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-.\.venv\Scripts\python -m uvicorn app.server:app --host 127.0.0.1 --port 8000
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python -m uvicorn app.server:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`, refresh and select a context, then ask `list pods in namespace default` or `investigate pod <name> in namespace <namespace>`. General questions do not require a cluster, but do require an enabled LLM. Verify cluster connectivity independently using `kubectl get pods -n default` before investigating.
+Open `http://127.0.0.1:8000`, select a Kubernetes context, then ask `list pods in namespace default` or `investigate pod <name> in namespace <namespace>`. 
 
-The backend runs as your local OS user and uses your kubeconfig's credentials and exec plugins. Only use kubeconfigs and contexts you trust. For least privilege, configure the selected identity with namespace-scoped read-only `get/list` on pods, `get` on deployments and services, and `list` on events and EndpointSlices (`discovery.k8s.io`). Add `get` on `pods/log` only if logs are needed. If a supplementary read is denied, the report shows a limitation. Do not use a cluster-admin identity for production investigations.
+The backend runs as your local user and uses your kubeconfig's credentials. Only use kubeconfigs and contexts you trust.
 
 ## Ubuntu and AWS EC2
 
-For step-by-step Ubuntu setup, Gemini configuration, and a disposable kind test cluster, see the [Ubuntu and Gemini guide](docs/UBUNTU_GEMINI_GUIDE.md). For EC2 instance setup and source transfer, see the [EC2 Ubuntu testing guide](docs/EC2_UBUNTU_TESTING.md).
+For step-by-step Ubuntu setup and EC2 deployment, see the [Ubuntu and Gemini guide](docs/UBUNTU_GEMINI_GUIDE.md) and [EC2 testing guide](docs/EC2_UBUNTU_TESTING.md).
 
 ## Optional LLM explanations
 
@@ -347,8 +348,9 @@ When enabled, the chosen provider receives the **question** for optional target 
 
 ## Verify
 
-```powershell
-.\.venv\Scripts\python -m pytest -q
+```bash
+source .venv/bin/activate
+python -m pytest -q
 ```
 
 ### Quick Test Scenarios
