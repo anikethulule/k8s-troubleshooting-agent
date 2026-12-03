@@ -437,7 +437,3 @@ kubectl delete pod image-pull-test crash-test oomkilled-test pending-test -n def
 ```
 
 Never run test workloads in a production cluster.
-
-## Safety and limitations
-
-Bind only to `127.0.0.1`; there is no login, tenant isolation, rate limiting, history or production audit. Local origin checks are not a substitute for authentication. Kubernetes events and logs can contain credentials or personal data: redaction is best-effort, and the report must be reviewed before sharing. Only enable log collection when authorized. Never expose this MVP to an untrusted network. Confidence is uncalibrated; severity and service impact remain unknown without additional context.
