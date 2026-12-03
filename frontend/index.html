@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>K8sFixAgent | Kubernetes Investigation</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="K8sFixAgent home"><span class="brand-icon">K8</span><span><strong>K8sFixAgent</strong><small>KUBERNETES OPERATIONS</small></span></a>
+      <div class="top-actions">
+        <button class="new-chat" type="button" id="new-chat"><span>＋</span> New investigation</button>
+      </div>
+    </header>
+    <main class="workspace">
+      <div class="page-heading">
+        <div><h1>Kubernetes investigations</h1><p>Understand issues, review evidence, and identify next steps.</p></div>
+      </div>
+      <div class="layout">
+        <section class="conversation" aria-label="Investigation chat">
+          <div class="conversation-header">
+            <div class="conversation-title"><span class="conversation-icon">✳</span><div><h2>Investigation assistant</h2><p>Ask a question or inspect a pod, deployment or service</p></div></div>
+          </div>
+          <div id="messages" class="messages" aria-live="polite">
+            <div class="welcome" id="welcome">
+              <h3>What are we investigating?</h3>
+              <p>Ask a question or choose an example to get started.</p>
+              <div class="suggestions" aria-label="Example questions">
+                <button type="button" data-prompt="What causes ImagePullBackOff in Kubernetes?"><strong>Understand an error</strong><small>What causes ImagePullBackOff?</small><b aria-hidden="true">↗</b></button>
+                <button type="button" data-prompt="List pods in namespace default"><strong>Explore a namespace</strong><small>List pods in namespace default</small><b aria-hidden="true">↗</b></button>
+                <button type="button" data-prompt="Investigate pod my-pod in namespace default"><strong>Investigate a pod</strong><small>Replace my-pod with your pod name</small><b aria-hidden="true">↗</b></button>
+                <button type="button" data-prompt="Why is service my-service not reachable in namespace default?"><strong>Investigate a service</strong><small>Replace my-service with your service name</small><b aria-hidden="true">↗</b></button>
+              </div>
+            </div>
+          </div>
+          <div class="composer-wrap">
+            <form id="form" class="composer">
+              <label class="sr-only" for="question">Ask a Kubernetes question</label>
+              <textarea id="question" maxlength="1000" rows="2" required placeholder="Describe an issue and name the resource and namespace..."></textarea>
+              <div class="composer-footer">
+                <details class="advanced"><summary>Investigation options</summary><div class="options"><label><input type="checkbox" id="logs"> Include previous container logs</label><p>Logs can contain sensitive data. Redaction is best-effort.</p></div></details>
+                <button id="submit" class="send" type="submit">Send message <span>↗</span></button>
+              </div>
+            </form>
+            <p class="disclaimer">AI responses can be incorrect. Review all findings and recommendations.</p>
+          </div>
+        </section>
+        <aside class="workspace-panel" aria-label="Workspace context">
+          <div class="panel-heading"><div><h2>Workspace settings</h2><p>Configure your investigation</p></div></div>
+          <div class="panel-section">
+            <label for="context">Kubernetes context</label>
+            <div class="context-row">
+              <select id="context" aria-describedby="connection"><option value="">Loading clusters...</option></select>
+              <button id="refresh" type="button" class="icon-button" aria-label="Refresh Kubernetes contexts" title="Refresh contexts">↻</button>
+            </div>
+            <p id="connection" class="status-text" role="status">Reading local kubeconfig...</p>
+          </div>
+          <div class="panel-section"><p class="panel-label">MODEL</p><p id="provider" class="status-text" role="status">Checking model configuration...</p><p class="panel-hint">Configure an optional model in the server environment.</p></div>
+          <p class="local-note">Local testing only · not for public deployment</p>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
