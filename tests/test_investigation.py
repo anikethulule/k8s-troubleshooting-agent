@@ -39,7 +39,7 @@ def test_image_pull_evidence_and_unconfirmed_cause(monkeypatch):
     assert result["primary_evidence"] == "EV-002"
     assert "example:missing" in result["evidence"][1]["detail"]
     assert any("pull access denied" in item["detail"] for item in result["evidence"])
-    assert result["severity"] == "UNKNOWN"
+    assert result["severity"] == "HIGH"  # IMAGE_PULL is now HIGH severity
     api.read_namespaced_pod_log.assert_not_called()
     assert api.list_namespaced_event.call_args.kwargs["field_selector"] == "involvedObject.uid=pod-uid"
 

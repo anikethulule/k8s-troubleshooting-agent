@@ -178,7 +178,18 @@ def investigate(context: str, namespace: str, pod_name: str, include_logs: bool 
         # A recorded OOM termination is more specific than the subsequent restart loop.
         findings.sort(key=lambda f: 0 if f[0] == "OOM_KILLED" else 1)
         category, evidence_id, summary = findings[0]
-        severity = "UNKNOWN"
+        # Set severity based on incident type - more serious issues get HIGH
+        severity_map = {
+            "IMAGE_PULL": "HIGH",
+            "CRASH_LOOP": "HIGH",
+            "OOM_KILLED": "HIGH",
+            "POD_FAILED": "HIGH",
+            "PENDING": "MEDIUM",
+            "CONTAINER_WAITING": "MEDIUM",
+            "CONTAINER_FAILED": "MEDIUM",
+            "POD_NOT_READY": "MEDIUM",
+        }
+        severity = severity_map.get(category, "UNKNOWN")
         status = f"INCIDENT_{category}"
         confidence = "98%" if category in ("IMAGE_PULL", "OOM_KILLED") else "85%"
         # Include "not confirmed" for consistency with test expectations
