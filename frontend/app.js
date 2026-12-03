@@ -3,6 +3,43 @@ const $ = id => document.getElementById(id);
 const messages = $("messages");
 const welcome = $("welcome");
 
+function markdownToHTML(markdown) {
+  let html = markdown;
+  
+  // Headers: ## Header
+  html = html.replace(/^## (.+)$/gm, '<h5>$1</h5>');
+  html = html.replace(/^### (.+)$/gm, '<h6>$1</h6>');
+  
+  // Bold: **text**
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  
+  // Italic: *text*
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  
+  // Code blocks: ```code```
+  html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+  
+  // Inline code: `code`
+  html = html.replace(/`(.+?)`/g, '<code>$1</code>');
+  
+  // Numbered lists: 1. item
+  html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>.*<\/li>)/s, '<ol>$1</ol>');
+  
+  // Bullet lists: - item or * item
+  html = html.replace(/^[\-\*] (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>.*<\/li>)/s, (match) => {
+    if (!match.includes('<ol>')) return '<ul>' + match + '</ul>';
+    return match;
+  });
+  
+  // Line breaks
+  html = html.replace(/\n\n/g, '</p><p>');
+  html = '<p>' + html + '</p>';
+  
+  return html;
+}
+
 function element(parent, tag, text, className = "") {
   const node = document.createElement(tag);
   node.className = className;
@@ -86,7 +123,8 @@ function renderReport(report) {
   // AI explanation
   if (report.ai_explanation) {
     element(card, "h4", "🤖 AI INVESTIGATION RESULT");
-    element(card, "p", report.ai_explanation, "ai");
+    const aiDiv = element(card, "div", "", "ai-explanation");
+    aiDiv.innerHTML = markdownToHTML(report.ai_explanation);
   } else if (report.ai_status === "unavailable") {
     element(card, "p", `AI explanation unavailable; check the provider configuration and server logs.`, "meta ai");
   }
