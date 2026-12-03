@@ -96,12 +96,21 @@ def status():
 @app.post("/api/investigate")
 def run_investigation(body: InvestigationRequest):
     try:
-        # Auto-enable logs for crash/failure diagnostics
+        # Auto-enable logs for crash/failure diagnostics based on question keywords
         include_logs = body.include_logs or any(
             keyword in body.question.lower() 
             for keyword in ["crash", "fail", "error", "exit", "logs", "why", "what is wrong"]
         )
         report = investigate(body.context, body.namespace, body.pod, include_logs)
+        
+        # If investigation found evidence of crashes/errors/failures and logs weren't collected, re-investigate with logs
+        if not include_logs and report.get("evidence"):
+            has_crash_or_error = any(
+                phrase in str(report.get("evidence", "")).lower()
+                for phrase in ["crashed", "crash", "error", "exit code", "failed", "terminated", "oomkilled"]
+            )
+            if has_crash_or_error or report.get("incident") in ("CRASH_LOOP", "POD_FAILED", "CONTAINER_FAILED", "OOM_KILLED"):
+                report = investigate(body.context, body.namespace, body.pod, include_logs=True)
     except InvestigationError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return add_explanation(body.question, report)
