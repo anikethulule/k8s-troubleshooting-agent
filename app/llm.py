@@ -68,7 +68,7 @@ def explain(question: str, report: dict[str, Any]) -> str | None:
         "Do not claim additional evidence, certainty, or actions taken. "
         "The diagnosis is uncalibrated and the underlying cause may be unknown."
     )
-    prompt = f"User question: {question}\nObserved category: {report['status']}\nFinding: {report['summary']}"
+    prompt = f"User question: {question}\nObserved incident: {report.get('incident', 'Unknown')}\nFinding: {report.get('summary', 'No summary')}"
     return _complete(instruction, prompt)
 
 

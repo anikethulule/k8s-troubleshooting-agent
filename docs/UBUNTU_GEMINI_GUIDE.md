@@ -37,7 +37,7 @@ sudo apt install -y python3 python3-venv python3-pip
 python3 --version
 ```
 
-The version must be 3.11 or newer. Create an isolated virtual environment and install the app's dependencies:
+The version must be 3.11 or newer. Use `python3`, not `python3.11`: 3.11 is the minimum version, not a required executable name. Ubuntu may provide a newer default Python. Create an isolated virtual environment and install the app's dependencies:
 
 ```bash
 cd ~/k8sfixagent
@@ -114,6 +114,23 @@ kubectl --context kind-k8sfix-test get nodes
 The node should show `Ready`. The kind context normally uses `~/.kube/config` and has **administrator access** to this disposable cluster. Creating the cluster may change your current context; the examples explicitly select `kind-k8sfix-test` to avoid targeting another cluster. Do not use this kubeconfig for production.
 
 For an existing cluster, use a trusted context and namespace-scoped permissions: `get` and `list` on pods and events, plus `get` on `pods/log` only if previous logs are needed. EKS also requires working AWS credentials, networking and appropriate cluster authorization; those are outside this local test setup.
+
+### 3.4 Minikube alternative
+
+Use Minikube **instead of kind**, not alongside it on a small VM. Complete the Docker setup in section 3.1, then install Minikube using the [official installation instructions](https://minikube.sigs.k8s.io/docs/start/) and kubectl using the [official instructions](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/). Verify downloaded binary checksums before installation. Keep kubectl within one minor version of the cluster.
+
+The following example uses Minikube v1.39.0 and Kubernetes v1.37.3 with 2 CPUs and 2 GiB of cluster memory on a VM with about 4 GiB total RAM. Leave memory available for Ubuntu and the app; a local LLM or larger workloads may require a larger VM.
+
+```bash
+minikube start --profile minikube --driver=docker --cpus=2 --memory=2048 --kubernetes-version=v1.37.3 --listen-address=127.0.0.1
+minikube status --profile minikube
+kubectl --context minikube wait --for=condition=Ready node/minikube --timeout=120s
+kubectl --context minikube get pods -A
+```
+
+Run these as your regular user after reconnecting to apply Docker group membership. Minikube creates an administrative test kubeconfig for that user and changes the current context. Keep it confined to this disposable cluster; do not expose Kubernetes API ports or application port 8000 publicly.
+
+Select **minikube** in the app. In sections 7 and 8, replace `--context kind-k8sfix-test` with `--context minikube`. Use `minikube stop --profile minikube` to stop the cluster without deleting it; run the start command again to resume. To permanently remove only this test cluster, use `minikube delete --profile minikube` instead of the kind delete command.
 
 ## 4. Configure Gemini
 
@@ -222,6 +239,7 @@ These commands delete the named resources. Do not run them against a cluster you
 
 | Problem | What to check |
 | --- | --- |
+| `python3.11: command not found`, then `.venv/bin/python: No such file or directory` | Use `python3 --version` to confirm Python is 3.11+, then run `python3 -m venv .venv`. Run the pip command only after virtual environment creation succeeds. |
 | `python3 -m venv` fails | Install `python3-venv`, confirm Python is 3.11+, then rerun the command from the project directory. |
 | Browser cannot connect | Check that Uvicorn is still running. On remote Ubuntu, check that the SSH tunnel is open and use `http://127.0.0.1:18000`, not the EC2 public IP. |
 | `No context available` or unable to read kubeconfig | Run `kubectl config get-contexts` as the app user. Start the test cluster if needed, verify the kubeconfig is trusted and readable, and refresh the UI. General Gemini questions can still work without a cluster. |

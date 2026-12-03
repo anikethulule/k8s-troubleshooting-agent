@@ -165,6 +165,7 @@ The report should show the image-pull condition and related evidence. It must no
 ## 8. Troubleshooting and cleanup
 
 - **No context:** run `kubectl config get-contexts` as the app user, confirm `kind-k8sfix-test` exists, then use the UI refresh button.
+- **Python setup fails:** Python 3.11 is the minimum, not a required executable name. If `python3.11` is missing, check `python3 --version` is 3.11+ and use `python3 -m venv .venv`. If it reports missing `ensurepip`, install `python3-venv` and rerun virtual environment creation. Run `.venv/bin/python -m pip install -r requirements.txt` only after creation succeeds.
 - **Cannot reach cluster:** check `docker ps`, `kind get clusters`, and `kubectl --context kind-k8sfix-test get nodes`. The kind API address is local to the EC2 host; the browser talks to the app through SSH, not directly to Kubernetes.
 - **Browser cannot connect:** confirm Uvicorn is running, the SSH tunnel remains open, and your browser uses `http://127.0.0.1:18000`.
 - **Model unavailable:** verify `.env`, provider credentials and data-sharing setting, then restart Uvicorn. Rules-only pod reports work with `LLM_PROVIDER=none`.
